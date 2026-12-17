@@ -1,0 +1,30 @@
+.main {
+  min-height: calc(100svh - 70px); display:flex; flex-direction:column; justify-content:center;
+  align-items:center; gap:12px; padding:24px var(--gutter) max(20px,env(safe-area-inset-bottom));
+}
+.card {
+  width:min(100%,384px); padding:clamp(21px,6vw,32px); border-radius:24px;
+  background:linear-gradient(170deg,var(--mist),var(--surface) 75%); border:1px solid var(--ice-rim);
+  box-shadow:0 16px 36px -22px #164c6170,0 3px 8px #00374d0b;
+}
+.heading { text-align:center; }
+.mark { margin:0 auto 17px; width:54px; height:54px; display:grid; place-items:center; border-radius:16px;
+  background:var(--surface); color:var(--petrol); box-shadow:0 4px 12px #164c611a; border:1px solid var(--ice); }
+.heading h1 { font-size:clamp(23px,6vw,27px); color:var(--ink); }
+.heading p { font-size:14px; color:var(--muted); margin:9px auto 22px; max-width:32ch; }
+.form { display:grid; gap:12px; }
+.field { position:relative; }
+.field > svg { position:absolute; left:13px; top:50%; transform:translateY(-50%); pointer-events:none; color:var(--teal); }
+.field input { padding-left:40px; background:var(--mist); }
+.submit { margin-top:4px; width:100%; }
+.divider { display:flex; align-items:center; gap:10px; color:var(--muted); font-size:12px; margin:21px 0 13px; }
+.divider::before,.divider::after { content:""; flex:1; border-top:1px dashed var(--line); }
+.social { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.social a { min-height:54px; display:grid; gap:3px; justify-items:center; align-content:center; border:1px solid var(--line);
+  border-radius:12px; background:var(--surface); color:var(--ink); font-size:11px; font-weight:650; }
+.social a:hover,.social a:focus-visible { background:var(--ice); border-color:var(--teal); }
+.social img { width:21px; height:21px; }
+.social + p[role=alert] { margin-top:14px; }
+.switch { text-align:center; font-size:13px; margin:17px 0 0; color:var(--muted); }
+.switch a,.back { color:var(--petrol); font-weight:650; }.switch a { text-decoration:underline; text-underline-offset:3px; }
+.back { display:inline-flex; align-items:center; gap:6px; min-height:44px; font-size:13px; }
