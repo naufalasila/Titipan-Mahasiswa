@@ -14,13 +14,15 @@ async function fixture(page: Page) {
     switch (`${request.method()} ${url.pathname}`) {
       case "GET /api/me": return route.fulfill({ json: { user } });
       case "POST /api/login": user = "ayu"; return route.fulfill({ json: { user } });
-      case "GET /api/jobs": return route.fulfill({ json: url.searchParams.get("scope") === "mine" ? [room] : jobs });
+      case "GET /api/jobs": return route.fulfill({ json: url.searchParams.get("scope") === "mine" ? [
+        room, {...room,id:23,roomId:2,state:"selesai",summary:"Cetak modul selesai"},
+        {...room,id:24,roomId:3,kind:"umum",state:"selesai",summary:"Pengambilan buku selesai"},
+      ] : jobs });
       case "GET /api/rooms/1": return route.fulfill({ json: room });
       case "GET /api/rooms/1/messages": return route.fulfill({ json: [
         { id: 2, sender: "ayu", body: "Baik, kita bertemu di lobi.", createdAt: "2027-02-20T07:43:00Z", hasProof: false },
         { id: 1, sender: "bima", body: "Hasil cetaknya sudah siap diambil.", createdAt: "2027-02-20T07:42:00Z", hasProof: false },
       ] });
-      case "POST /api/rooms/1/finish": room.state = "selesai"; return route.fulfill({ status: 204 });
       default: throw Error(`Permintaan di luar fixture: ${request.method()} ${url.pathname}`);
     }
   });
@@ -49,6 +51,7 @@ for (const width of [320, 390]) {
     await page.getByRole("button", { name: "Masuk",exact:true }).click();
     const nav = page.getByRole("navigation", { name: "Navigasi utama" });
     await expect(page.locator("article")).toHaveCount(2);
+    await expect(page.getByRole("button",{name:"Riwayat",exact:true})).toHaveCount(0);
     const [a, b] = await page.locator("article").evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().top));
     expect(a === b).toBe(width === 390);
     await checkLayout("papan");
@@ -63,17 +66,32 @@ for (const width of [320, 390]) {
     const bar = await nav.boundingBox();
     expect(submit!.y + submit!.height).toBeLessThan(bar!.y);
     await nav.getByRole("link", { name: "Aktivitas" }).click();
-    const conversation = page.getByRole("link", { name: "Buka percakapan" });
+    await expect(page.getByRole("region",{name:"Riwayat selesai"})).toContainText("Tidak ada foto penyelesaian");
+    const conversation = page.locator("article").filter({hasText:"Cetak materi praktikum"}).getByRole("link", { name: "Buka percakapan" });
     await expect(conversation).toBeVisible();
     await checkLayout("aktivitas");
+    const shortcuts = page.getByRole("group",{name:"Filter aktivitas"}).getByRole("button");
+    await expect(shortcuts).toHaveText(["Semua","Titip cetak","Umum","Riwayat"]);
+    const cardTitles = page.locator("article h3");
+    await page.getByRole("button",{name:"Riwayat",exact:true}).click();
+    await expect(page.getByRole("button",{name:"Riwayat",pressed:true})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Daftar aktivitas"})).toHaveCount(0);
+    await expect(cardTitles).toHaveText(["Cetak modul selesai","Pengambilan buku selesai"]);
+    await checkLayout("filter-riwayat");
+    await page.getByRole("button",{name:"Umum",exact:true}).click();
+    await expect(cardTitles).toHaveText(["Pengambilan buku selesai"]);
+    await page.getByRole("button",{name:"Titip cetak",exact:true}).click();
+    await expect(cardTitles).toHaveText(["Cetak materi praktikum","Cetak modul selesai"]);
+    await page.getByRole("button",{name:"Semua",exact:true}).click();
+    await expect(cardTitles).toHaveText(["Cetak materi praktikum","Cetak modul selesai","Pengambilan buku selesai"]);
     await conversation.click();
     await expect(nav).toHaveCount(0);
     await expect(page.getByText("Baik, kita bertemu di lobi.")).toBeVisible();
     await page.getByText("Rincian & kesepakatan", { exact: true }).click();
     await expect(page.getByText("Disetujui kedua pihak.")).toBeVisible();
     await checkLayout("chat");
-    await page.getByRole("button", { name: "Saya sudah menerima titipan" }).click();
-    await expect(page.getByText("Titipan selesai · Percakapan hanya baca")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Selesaikan" })).toHaveCount(0);
+    await expect(page.getByText("Chat privat · Serah terima")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(page.viewportSize()!.height);
   });
 }

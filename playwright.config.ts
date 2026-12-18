@@ -10,7 +10,7 @@ export default defineConfig({
   timeout: 80000, expect: { timeout: 9000 },
   use: {
     baseURL: "http://127.0.0.1:3418",
-    launchOptions: { executablePath: process.env.CHROME_BIN || (existsSync(systemChrome) ? systemChrome : undefined) },
+    launchOptions: { args: ["--use-fake-device-for-media-stream"], executablePath: process.env.CHROME_BIN || (existsSync(systemChrome) ? systemChrome : undefined) },
   },
   webServer: [
     {command:"go run -tags=integration ./cmd/uitest",cwd:"../backend",url:"http://127.0.0.1:8418/api/me",reuseExistingServer:false},

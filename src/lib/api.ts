@@ -8,12 +8,16 @@ export type State = "terbuka" | "kedaluwarsa" | "negosiasi" | "dikerjakan" | "se
 export interface Job {
   id: number; owner: string; ownerName?:string; runnerName?:string; kind: Kind; summary: string; area: string;
   deadline: string; tip: number; state: State; roomId: number; runner: string;
+  completionId?: number; completedAt?: string;
 }
 export interface Room extends Job {
   revision: number; details: string; finalTip: number | null;
   proposer: string; ownerOK: boolean; runnerOK: boolean;
 }
-export interface Message { id: number; sender: string; body: string; hasProof: boolean; createdAt: string }
+export const isHandoverState = (state: State) => state === "dikerjakan" || state === "serah_terima";
+export const canCompleteRoom = (room: Room, user: string) =>
+  room.runner === user && room.owner !== user && room.ownerOK && room.runnerOK && isHandoverState(room.state);
+export interface Message { id: number; sender: string; body: string; hasProof: boolean; createdAt: string; capturedAt?: string; latitude?: number; longitude?: number }
 export const labels: Record<State, string> = {
   terbuka: "Terbuka", kedaluwarsa: "Lewat tenggat", negosiasi: "Negosiasi",
   dikerjakan: "Dikerjakan", serah_terima: "Serah terima", selesai: "Selesai",
@@ -27,11 +31,11 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(url: string, method: "GET" | "POST" | "DELETE" = "GET", data?: object, signal?: AbortSignal): Promise<T> {
-  const file = data instanceof Blob;
+  const file = data instanceof Blob, form = data instanceof FormData;
   const res = await fetch(`/api${url}`, {
     method, signal, cache: "no-store", credentials: "same-origin",
-    headers: method === "GET" ? {} : { "X-Titipan-Request": "1", "Content-Type": file ? data.type : "application/json" },
-    body: data === undefined ? undefined : file ? data : JSON.stringify(data),
+    headers: method === "GET" ? {} : { "X-Titipan-Request": "1", ...(form ? {} : {"Content-Type": file ? data.type : "application/json"}) },
+    body: data === undefined ? undefined : file || form ? data : JSON.stringify(data),
   });
   if (!res.ok) {
     const detail = res.headers.get("content-type")?.includes("application/json") ? await res.json() : null;
@@ -42,7 +46,7 @@ export async function api<T>(url: string, method: "GET" | "POST" | "DELETE" = "G
   return res.json();
 }
 
-export function useLive<T>(url: string, interval: number, version = 0) {
+export function useLive<T>(url: string, interval: number, version = 0, keepOnDisconnect = false) {
   const [last, setLast] = useState<{ url: string; value?: T; error?: string; denied?: boolean }>();
   useEffect(() => {
     const control = new AbortController();
@@ -52,13 +56,14 @@ export function useLive<T>(url: string, interval: number, version = 0) {
         const value = await api<T>(url, "GET", undefined, control.signal);
         if (!control.signal.aborted) setLast({ url, value });
       } catch (e) {
-        if (!control.signal.aborted) setLast({ url, error: reason(e), denied: e instanceof ApiError && [401, 403, 404].includes(e.status) });
+        const denied = e instanceof ApiError && [401, 403, 404].includes(e.status);
+        if (!control.signal.aborted) setLast(prev => ({ url, error: reason(e), denied, value: keepOnDisconnect && !denied && prev?.url === url ? prev.value : undefined }));
       } finally {
         if (!control.signal.aborted) timer = setTimeout(update, interval);
       }
     };
     void update();
     return () => { control.abort(); clearTimeout(timer); };
-  }, [url, interval, version]);
+  }, [url, interval, version, keepOnDisconnect]);
   return last?.url === url ? last : undefined;
 }

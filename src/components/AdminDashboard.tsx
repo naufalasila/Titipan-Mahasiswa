@@ -7,7 +7,7 @@ import { adminLinks } from "@/lib/admin-nav";
 import { Icon } from "./Icons";
 
 type UserRow = { id: string; name: string; email: string | null; lastLogin: string | null };
-type ManagedUser = UserRow & { role: "member" | "admin"; method: "email" | "google" | "github" | "facebook" };
+type ManagedUser = UserRow & { role: "member" | "admin"; method: "email" | "google" | "github" | "facebook"; canChangePassword: boolean };
 const methods = { email: "Email & kata sandi", google: "Google", github: "GitHub", facebook: "Facebook" };
 type Cancellation = { roomId: number; jobId: number; summary: string; runner: string; reason: string; time: string };
 type JobRow = { id: number; summary: string; owner: string; area: string; deadline: string; kind: Kind; state: State };
@@ -58,6 +58,7 @@ export function AdminUsers() {
   const [version, setVersion] = useState(0);
   const users = useLive<ManagedUser[]>("/admin/users", 15000, version);
   const [busy, setBusy] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ at: string; message: string; error?: boolean }>();
   const feedback = (at: string) => notice?.at === at &&
     <p role={notice.error ? "alert" : "status"} className={notice.error ? "alert" : "muted"}>{notice.message}</p>;
@@ -88,6 +89,23 @@ export function AdminUsers() {
     finally { setBusy(""); }
   }
 
+  async function changePassword(event: FormEvent<HTMLFormElement>, user: ManagedUser) {
+    event.preventDefault();
+    const form = event.currentTarget, data = new FormData(form);
+    const password = data.get("newPassword");
+    if (password !== data.get("confirmPassword")) {
+      setNotice({ at: user.id, message: "Konfirmasi tidak sama dengan kata sandi baru.", error: true });
+      return;
+    }
+    setBusy("password"); setNotice(undefined);
+    try {
+      await api(`/admin/users/${encodeURIComponent(user.id)}/password`, "POST", { newPassword: password });
+      form.reset(); setEditing(null);
+      setNotice({ at: user.id, message: "Kata sandi diubah. Pengguna harus masuk kembali di semua perangkat." });
+    } catch (e) { setNotice({ at: user.id, message: reason(e), error: true }); }
+    finally { setBusy(""); }
+  }
+
   return <><Heading title="Pengguna" description="Kelola akun anggota dan lihat kapan pengguna terakhir masuk."/>
     <section className="admin-box stack-sm"><h2>Tambah akun anggota</h2>
       <form className="form admin-create" onSubmit={create}>
@@ -104,7 +122,18 @@ export function AdminUsers() {
       {feedback("list")}
       {users?.error ? <p role="alert" className="alert">{users.error}</p> : !users?.value ? <p role="status">Memuat daftar pengguna…</p> :
         <ul className="admin-list admin-accounts">{users.value.map(u => <UserLine key={u.id} user={u} detail={`${u.role === "admin" ? "Admin" : "Anggota"} · ${methods[u.method]}`}>
-          {u.role === "member" && <div className="admin-account-action"><button type="button" className="quiet" disabled={!!busy} aria-label={`Hapus akun ${u.name}`} onClick={()=>remove(u)}>{busy === u.id ? "Menghapus…" : "Hapus akun"}</button>{feedback(u.id)}</div>}
+          {u.role === "member" && <div className="admin-account-action">
+            {u.canChangePassword && <button className="quiet" disabled={!!busy} aria-label={`Ubah kata sandi ${u.name}`} aria-expanded={editing === u.id} onClick={()=>{setEditing(editing === u.id ? null : u.id); setNotice(undefined);}}>Ubah kata sandi</button>}
+            <button type="button" className="quiet" disabled={!!busy} aria-label={`Hapus akun ${u.name}`} onClick={()=>remove(u)}>{busy === u.id ? "Menghapus…" : "Hapus akun"}</button>
+          </div>}
+          {u.canChangePassword && editing === u.id && <form className="form admin-reset" aria-label={`Kata sandi untuk ${u.name}`} onSubmit={e=>changePassword(e,u)}>
+            <label>Kata sandi baru<input type="password" autoComplete="new-password" name="newPassword" required minLength={12}/></label>
+            <label>Konfirmasi kata sandi baru<input type="password" autoComplete="new-password" name="confirmPassword" required minLength={12}/></label>
+            <small>Minimal 12 karakter, maksimal 72 byte. Menyimpan perubahan akan mengeluarkan pengguna ini dari semua perangkat. Titipannya tetap tersimpan.</small>
+            <div className="flex flex-wrap gap-2"><button className="primary" disabled={!!busy}>{busy === "password" ? "Menyimpan…" : "Simpan kata sandi"}</button>
+              <button type="button" className="secondary" disabled={!!busy} onClick={()=>{setEditing(null);setNotice(undefined);}}>Batal</button></div>
+          </form>}
+          {notice?.at === u.id && <div className="admin-account-feedback">{feedback(u.id)}</div>}
         </UserLine>)}</ul>}
     </section></>;
 }
@@ -113,7 +142,7 @@ export function AdminJobs({ view }: { view: JobView }) {
   const active = view==="aktif";
   return <><Heading title={active?"Titipan aktif":"Titipan selesai"} description={active
     ?"Titipan terbuka sebelum tenggat, dalam negosiasi, dikerjakan, atau menunggu serah terima. Setiap titipan dihitung sekali."
-    :"Titipan yang sudah dikonfirmasi diterima oleh penitip. Setiap titipan dihitung sekali."}/>
+    :"Titipan yang sudah selesai, termasuk riwayat sebelum fitur foto penyelesaian. Setiap titipan dihitung sekali."}/>
     <Report<JobRow[]> view={view}>{rows=><section className="admin-box"><h2>Daftar titipan <span className="pill">{rows.length}</span></h2>
       {!rows.length && <p className="muted">Belum ada titipan {view}.</p>}
       <ul className="admin-list">{rows.map(j=><li key={j.id}><div className="admin-item-head"><small>#{j.id} · {j.kind==="cetak"?"Titip cetak":"Titipan umum"}</small><span className="pill">{labels[j.state]}</span></div>

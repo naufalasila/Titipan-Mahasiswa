@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, date, labels, nick, reason, rupiah, useLive, type Message, type Room } from "@/lib/api";
+import { api, canCompleteRoom, date, labels, nick, reason, rupiah, useLive, type Message, type Room } from "@/lib/api";
 import { Alert, useUser } from "./Shell";
 import { Icon } from "./Icons";
+import { CompletionCamera } from "./CompletionCamera";
 
 type Act = (action: string, data?: object) => Promise<boolean>;
 function Agreement({ room: r, user, act, busy }: { room: Room; user: string; act: Act; busy: boolean }) {
@@ -33,9 +34,8 @@ function Agreement({ room: r, user, act, busy }: { room: Room; user: string; act
         <p>Percakapan akan ditutup. Jika tenggat belum lewat, titipan kembali ke papan.</p>
         <label>Alasan pembatalan<textarea required maxLength={500} value={why} onChange={e=>setWhy(e.target.value)}/><small>Alasan ini dapat dibaca admin, bukan oleh pengklaim berikutnya.</small></label>
         <div className="flex gap-2"><button className="danger" disabled={busy || !why.trim()}>Ya, lepas klaim</button><button type="button" className="secondary" onClick={()=>setRelease(false)}>Kembali</button></div></form> : <button className="quiet" onClick={()=>setRelease(true)}>Lepas klaim</button>)}</>)}
-    {r.state==="dikerjakan" && (owner ? <p className="note">Pelaksana sedang mengerjakan titipanmu.</p> : <button className="primary" disabled={busy} onClick={()=>act("handover")}>Ajukan serah terima</button>)}
-    {r.state==="serah_terima" && (owner ? <><p className="note">Pastikan titipan sudah kamu terima. Bayar tip langsung ke pelaksana.</p><button className="primary" disabled={busy} onClick={()=>act("finish")}>Saya sudah menerima titipan</button></> : <p className="note">Menunggu penitip mengonfirmasi penerimaan.</p>)}
-    {r.state==="selesai" && <p className="note">Penitip sudah mengonfirmasi penerimaan. Aplikasi tidak memverifikasi pembayaran.</p>}
+    {(r.state==="dikerjakan" || r.state==="serah_terima") && <p className="note">Saat serah terima, pelaksana mengirim foto lewat tombol Selesaikan. Tip dibayar langsung kepada pelaksana.</p>}
+    {r.state==="selesai" && <p className="note">Titipan selesai. Aplikasi tidak memverifikasi pembayaran.</p>}
     {r.kind==="cetak" && <p className="hint">Biaya cetak dibayar penitip langsung ke toko terlebih dahulu, misalnya lewat QRIS toko. Foto bukti bukan konfirmasi pembayaran.</p>}
   </div></details>;
 }
@@ -44,7 +44,8 @@ export function Chat({ id }: { id: string }) {
   const user = useUser(), router = useRouter(), url = `/rooms/${id}`;
   const [version, refresh] = useState(0), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [text, setText] = useState("");
   const [before, setBefore] = useState<number[]>([]);
-  const info = useLive<Room>(url, 2000, version), page = useLive<Message[]>(`${url}/messages${before.length ? `?before=${before[before.length-1]}` : ""}`, 2000, version);
+  const [camera, setCamera] = useState(false);
+  const info = useLive<Room>(url, 2000, version, true), page = useLive<Message[]>(`${url}/messages${before.length ? `?before=${before[before.length-1]}` : ""}`, 2000, version);
   const room = info?.value, msgs = page?.value;
   const file = useRef<HTMLInputElement>(null), scroll = useRef<HTMLDivElement>(null), follow = useRef(true);
   const newest = msgs?.[0]?.id;
@@ -66,15 +67,19 @@ export function Chat({ id }: { id: string }) {
   }
   if (!room) return <main className="main stack"><Link className="textlink" href="/aktivitas"><Icon name="back"/> Aktivitas</Link>{info?.error ? <Alert text={info.error}/> : <p>Memuat percakapan…</p>}</main>;
   const other = room.owner === user ? room.runnerName || nick(room.runner) : room.ownerName || nick(room.owner);
-  return <main className="chat"><header className="chat-head"><Link className="icon-btn" href="/aktivitas" aria-label="Kembali ke aktivitas"><Icon name="back"/></Link><div className="avatar">{other[0]}</div><div className="grow"><h1>{other}</h1><div className="small">Chat privat</div></div><span className="pill">{labels[room.state]}</span></header>
-    <Agreement room={room} user={user} act={act} busy={busy}/><Alert text={err || page?.error}/>
+  const runner = user === room.runner, canComplete = canCompleteRoom(room, user);
+  return <main className="chat"><header className="chat-head"><Link className="icon-btn" href="/aktivitas" aria-label="Kembali ke aktivitas"><Icon name="back"/></Link><div className="avatar">{other[0]}</div><div className="grow"><h1>{other}</h1><div className="small">Chat privat · {labels[room.state]}</div></div>
+    {runner && room.state!=="selesai" && <button className="primary" disabled={!canComplete || busy} aria-describedby={room.state==="negosiasi"?"complete-hint":undefined} onClick={()=>setCamera(true)}>Selesaikan</button>}</header>
+    {runner && room.state==="negosiasi" && <p className="completion-hint hint" id="complete-hint">Sepakati rincian dan tip bersama penitip sebelum menyelesaikan titipan.</p>}
+    {camera && canComplete && <CompletionCamera roomId={room.roomId} close={()=>setCamera(false)} saved={()=>{setCamera(false);follow.current=true;setBefore([]);refresh(v=>v+1);}}/>}
+    <Agreement room={room} user={user} act={act} busy={busy}/><Alert text={err || info?.error || page?.error}/>
     <div className="messages" ref={scroll} onScroll={e=>{ const el=e.currentTarget; follow.current=el.scrollHeight-el.scrollTop-el.clientHeight < 80; }}>
       {msgs?.length===50 && <button className="pager" onClick={()=>{follow.current=false;setBefore(b=>[...b,msgs[msgs.length-1].id]);}}>Pesan sebelumnya</button>}
       <div className="chat-caption"><Icon name="lock" size={15}/> Hanya untuk penitip dan pelaksana</div>
       {msgs?.length===0 && <div className="empty-chat"><Icon name="chat" size={28}/><h3>{before.length ? "Awal percakapan" : "Mulai dari sapaan"}</h3><p>Bahas rincian titipan di sini. Buka “Rincian & kesepakatan” untuk menyepakati tip.</p></div>}
       {msgs && [...msgs].reverse().map(m => <div key={m.id} className={"bubble "+(m.sender===user?"sent":"received")}><p>{m.body}</p>
-        {m.hasProof && <><a href={`/api${url}/proof/${m.id}`} target="_blank" rel="noreferrer"><img src={`/api${url}/proof/${m.id}`} alt="Foto bukti yang dikirim penitip" width={196} height={138}/></a><small>Belum diverifikasi oleh aplikasi.</small></>}
-        <time dateTime={m.createdAt}>{date(m.createdAt)}</time></div>)}
+        {m.hasProof && <><a href={`/api${url}/proof/${m.id}`} target="_blank" rel="noreferrer"><img src={`/api${url}/proof/${m.id}`} alt={m.capturedAt?"Foto penyelesaian bertanda waktu dan lokasi":"Foto bukti yang dikirim penitip"} width={196} height={138}/></a><small>{m.capturedAt?`Lokasi: ${m.latitude?.toFixed(4)}, ${m.longitude?.toFixed(4)}`:"Belum diverifikasi oleh aplikasi."}</small></>}
+        <time dateTime={m.createdAt}>{m.capturedAt?"Tercatat di server: ":""}{date(m.createdAt)}</time></div>)}
       {before.length>0 && <button className="pager" onClick={()=>{follow.current=true;setBefore(b=>b.slice(0,-1));}}>Pesan lebih baru</button>}
     </div>
     {room.state==="selesai" ? <div className="read-only">Titipan selesai · Percakapan hanya baca</div> :
