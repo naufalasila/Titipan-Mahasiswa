@@ -3,7 +3,12 @@
 import { useEffect, useState } from "react";
 
 export type Kind = "cetak" | "umum";
-export interface Account { user:string; name:string; role:string }
+export interface Account { user:string; name:string; role:string; avatar?:string }
+export interface MemberProfile extends Account {
+  method: "email" | "google" | "facebook" | "github";
+  email?: string;
+  canChangePassword: boolean;
+}
 export type State = "terbuka" | "kedaluwarsa" | "negosiasi" | "dikerjakan" | "serah_terima" | "selesai";
 export interface Job {
   id: number; owner: string; ownerName?:string; runnerName?:string; kind: Kind; summary: string; area: string;

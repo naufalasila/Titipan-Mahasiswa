@@ -269,6 +269,7 @@ test("tamu, anggota, dan admin melihat data sesuai hak; alasan tidak ikut klaim 
     expect(secondClaim.status()).toBe(201);
     const secondRoom=(await secondClaim.json()).roomId;
     expect((await page.request.post(`/api/rooms/${secondRoom}/release`,{headers:header,data:{reason:"Jadwal pengambilan berubah."}})).status()).toBe(204);
+    await page.getByRole("link",{name:/Buka profil/}).click();
     await page.getByRole("button",{name:"Keluar akun"}).click();
     await expect(page.getByRole("link",{name:"Masuk",exact:true})).toBeVisible();
     const loginAdmin=async()=>{

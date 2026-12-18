@@ -4,12 +4,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, reason, type Account } from "@/lib/api";
-import { Brand, Icon } from "./Icons";
+import { Brand } from "./Icons";
+import { Avatar } from "./Avatar";
 import { PagePanel } from "./PagePanel";
 import { BottomNav } from "./BottomNav";
 
-const User = createContext("");
-export const useUser = () => useContext(User);
+const User = createContext<{user:string; update:(a:Account)=>void} | null>(null);
+export const useUser = () => useContext(User)?.user ?? "";
+export function useUpdateAccount() {
+  const ctx=useContext(User);
+  if(!ctx) throw new Error("Profil harus berada di area anggota.");
+  return ctx.update;
+}
 export function Alert({ text }: { text?: string }) {
   return text ? <p className="alert" role="alert">{text}</p> : null;
 }
@@ -39,14 +45,10 @@ export function Shell({ children }: { children: ReactNode }) {
     window.addEventListener("titipan:keluar",ended);window.addEventListener("pageshow",restore);
     return ()=>{ac.abort();window.removeEventListener("titipan:keluar",ended);window.removeEventListener("pageshow",restore);};
   },[attempt]);
-  async function logout(){
-    try {await api("/logout","POST");window.location.replace("/");} catch(e){setErr(reason(e));}
-  }
-  return <div className={"shell"+(chat?" in-chat":"")}><User.Provider value={user}>
-    {!chat && <header className="top"><Brand/>{user ? <div className="flex items-center gap-2 min-w-0">
-      <span className="identity truncate">{account?.name}</span>
-      <button aria-label="Keluar akun" className="icon-btn" onClick={logout}><Icon name="exit" size={17}/></button>
-    </div> : <span className="pill">Tamu</span>}</header>}
+  return <div className={"shell"+(chat?" in-chat":"")}><User.Provider value={{user,update:setAccount}}>
+    {!chat && <header className="top"><Brand/>{user ? <Link className="profile-link" href="/profile" aria-label={`Buka profil ${account?.name || "saya"}`} aria-current={path==="/profile"?"page":undefined}>
+      <Avatar name={account?.name ?? ""} src={account?.avatar}/>
+    </Link> : <span className="pill">Tamu</span>}</header>}
     {err && <div className="card"><Alert text={err}/><button className="secondary" onClick={()=>{setErr("");retry(n=>n+1);}}>Coba lagi</button></div>}
     {auth || user ? children : path==="/" || account ? <Guest home={path==="/"}/> : <main className="main"><p role="status">Memuat sesi…</p></main>}
     {!chat && !auth && <BottomNav path={path}/>}
